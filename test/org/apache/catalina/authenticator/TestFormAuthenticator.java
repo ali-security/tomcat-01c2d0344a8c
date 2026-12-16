@@ -30,7 +30,9 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import org.apache.catalina.Context;
+import org.apache.catalina.Session;
 import org.apache.catalina.Valve;
+import org.apache.catalina.session.StandardSession;
 import org.apache.catalina.startup.SimpleHttpClient;
 import org.apache.catalina.startup.TesterMapRealm;
 import org.apache.catalina.startup.TesterServlet;
@@ -291,6 +293,33 @@ public class TestFormAuthenticator extends TomcatBaseTest {
 
         Assert.assertTrue(!originalSessionId.equals(newSessionId));
         client.reset();
+    }
+
+
+    /*
+     * The redirect to the original request after a successful login must not
+     * be protocol relative. Browsers treat a leading \ as / so leading runs of
+     * both characters must be collapsed.
+     */
+    @Test
+    public void testSavedRequestURLNotProtocolRelative() {
+        String[] leadingSlashesValues = new String[] { "", "/", "//", "/\\", "\\/", "//\\\\", "\\\\" };
+        for (String leadingSlashes : leadingSlashesValues) {
+            doTestSavedRequestURL(leadingSlashes + "/evil.example.com/path", null,
+                    "/evil.example.com/path");
+            doTestSavedRequestURL(leadingSlashes + "/evil.example.com/path", "foo=bar",
+                    "/evil.example.com/path?foo=bar");
+        }
+    }
+
+
+    private void doTestSavedRequestURL(String requestURI, String queryString, String expected) {
+        SavedRequest saved = new SavedRequest();
+        saved.setRequestURI(requestURI);
+        saved.setQueryString(queryString);
+        Session session = new StandardSession(null);
+        session.setNote(Constants.FORM_REQUEST_NOTE, saved);
+        Assert.assertEquals(requestURI, expected, new FormAuthenticator().savedRequestURL(session));
     }
 
 
